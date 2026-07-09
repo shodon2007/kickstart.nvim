@@ -118,6 +118,17 @@ vim.schedule(function()
   vim.o.clipboard = 'unnamedplus'
 end)
 
+-- Автоматически запускать сервер
+vim.api.nvim_create_autocmd('VimEnter', {
+  callback = function()
+    print 'test'
+    local server = vim.fn.serverlist()
+    if server == '' then
+      vim.cmd ":call serverstart('/tmp/nvim.pipe')"
+    end
+  end,
+})
+
 -- Enable break indent
 vim.o.breakindent = true
 
@@ -174,7 +185,7 @@ vim.o.confirm = true
 vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
 
 -- Diagnostic keymaps
-vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
+vim.keymap.set('n', '<leader>qq', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
 
 -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
 -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
@@ -205,13 +216,15 @@ vim.keymap.set('n', '<C-S-l>', '<C-w>L', { desc = 'Move window to the right' })
 vim.keymap.set('n', '<C-S-j>', '<C-w>J', { desc = 'Move window to the lower' })
 vim.keymap.set('n', '<C-S-k>', '<C-w>K', { desc = 'Move window to the upper' })
 
+vim.o.mousemoveevent = true
+
 vim.g.mapleader = ' '
 
 vim.keymap.set('n', '<leader>c', ':term<CR>')
 vim.keymap.set('n', '<leader>tt', ':tabnew<CR>')
-vim.keymap.set('n', '<leader>q', ':q<CR>')
+-- vim.keymap.set('n', '<leader>q', ':q<CR>')
 vim.keymap.set('n', '<leader>pv', vim.cmd.Ex)
-vim.keymap.set('n', '<leader>u', ':UndotreeShow<CR>')
+-- vim.keymap.set('n', '<leader>u', ':UndotreeShow<CR>')
 
 vim.keymap.set('v', 'J', ":m '>+1<CR>gv=gv")
 vim.keymap.set('v', 'K', ":m '<-2<CR>gv=gv")
@@ -221,13 +234,6 @@ vim.keymap.set('n', '<C-d>', '<C-d>zz')
 vim.keymap.set('n', '<C-u>', '<C-u>zz')
 vim.keymap.set('n', 'n', 'nzzzv')
 vim.keymap.set('n', 'N', 'Nzzzv')
-
-vim.keymap.set('x', '<leader>y', '"+y')
-vim.keymap.set('n', '<leader>y', '"+y')
-vim.keymap.set('n', '<leader>Y', '"+Y')
-vim.keymap.set('x', '<leader>Y', '"+Y')
-vim.keymap.set('n', '<leader>pc', '"+p')
-vim.keymap.set('x', '<leader>pc', '"+p')
 
 vim.keymap.set('n', 'f/', ':split<Return>')
 vim.keymap.set('n', 'f;', ':vsplit<Return>')
@@ -251,9 +257,9 @@ vim.keymap.set('n', 'ff', ':Ex<CR>')
 
 vim.keymap.set('n', 'Q', '<nop>')
 vim.keymap.set('n', '<leader>A', '<cmd>silent !tmux neww tmux-sessionizer<CR>')
-vim.keymap.set('n', '<leader>f', function()
-  vim.lsp.buf.format()
-end)
+-- vim.keymap.set('n', '<leader>f', function()
+--   vim.lsp.buf.format()
+-- end)
 vim.keymap.set('n', '<C-k>', '<cmd>cnext<CR>zz')
 vim.keymap.set('n', '<C-j>', '<cmd>cprev<CR>zz')
 vim.keymap.set('n', '<leader>k', '<cmd>lnext<CR>zz')
@@ -846,7 +852,7 @@ require('lazy').setup({
       },
     },
     opts = {
-      notify_on_error = false,
+      notify_on_error = true,
       format_on_save = function(bufnr)
         -- Disable "format_on_save lsp_fallback" for languages that don't
         -- have a well standardized coding style. You can add additional
@@ -865,11 +871,6 @@ require('lazy').setup({
         lua = { 'stylua' },
         javascript = { 'prettierd', 'prettier', 'biome', stop_after_first = true },
         typescript = { 'prettierd', 'prettier', 'biome', stop_after_first = true },
-        -- Conform can also run multiple formatters sequentially
-        -- python = { "isort", "black" },
-        --
-        -- You can use 'stop_after_first' to run the first available formatter from the list
-        -- javascript = { "prettierd", "prettier", stop_after_first = true },
       },
     },
   },
@@ -889,7 +890,7 @@ require('lazy').setup({
       vim.keymap.set('n', '<C-m>', function()
         ui.nav_file(1)
       end)
-      vim.keymap.set('n', '<C-l>', function()
+      vim.keymap.set('n', '<C-[>', function()
         ui.nav_file(2)
       end)
       vim.keymap.set('n', '<C-t>', function()
