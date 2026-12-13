@@ -1,0 +1,222 @@
+return {
+  'mhinz/vim-startify',
+  version = '*',
+  config = function()
+    local api, fn = vim.api, vim.fn
+    local home = vim.env.HOME
+    local projects = home .. '/Projects'
+    local remote = 'distant://ssh://ubuntu/home/shodon2007/Desktop/course_ulbi'
+    local ns = api.nvim_create_namespace 'startify-studio'
+    local group = api.nvim_create_augroup('StartifyStudio', { clear = true })
+    local editor_defaults = {}
+    for _, option in ipairs { 'number', 'relativenumber', 'signcolumn', 'foldcolumn',
+      'wrap', 'spell', 'list', 'cursorline', 'colorcolumn', 'statusline', 'winhighlight' } do
+      editor_defaults[option] = api.nvim_get_option_value(option, { scope = 'global' })
+    end
+
+    -- Keep the existing session store and remote bookmark. No session autoload.
+    vim.g.startify_session_dir = fn.stdpath 'data' .. '/sessions'
+    vim.g.startify_enable_special = 0
+    vim.g.startify_files_number = 4
+    vim.g.startify_change_to_dir = 1
+    vim.g.startify_change_to_vcs_root = 1
+    vim.g.startify_custom_indices = nil -- Native indices stay unique, including local Session.vim.
+    vim.g.startify_bookmarks = {}
+    for _, name in ipairs { 'localdemy-app', 'localdemy', 'MSI-Display-Switch' } do
+      local path = projects .. '/' .. name
+      if fn.isdirectory(path) == 1 then
+        local bookmarks = vim.g.startify_bookmarks
+        bookmarks[#bookmarks + 1] = path
+        vim.g.startify_bookmarks = bookmarks
+      end
+    end
+    local bookmarks = vim.g.startify_bookmarks
+    bookmarks[#bookmarks + 1] = { d = remote }
+    vim.g.startify_bookmarks = bookmarks
+    -- list_order also works with the installed, older tagged Startify release.
+    vim.g.startify_list_order = {
+      { '   PROJECTS  /  pinned' }, 'bookmarks',
+      { '   RECENTS  /  pick up where you left off' }, 'files',
+    }
+    vim.g.startify_custom_header = {
+      '',
+      '   N E O V I M                                    STUDIO / 01',
+      '',
+      '              ███╗   ██╗██╗   ██╗██╗███╗   ███╗',
+      '              ████╗  ██║██║   ██║██║████╗ ████║',
+      '              ██╔██╗ ██║██║   ██║██║██╔████╔██║',
+      '              ██║╚██╗██║╚██╗ ██╔╝██║██║╚██╔╝██║',
+      '              ██║ ╚████║ ╚████╔╝ ██║██║ ╚═╝ ██║',
+      '              ╚═╝  ╚═══╝  ╚═══╝  ╚═╝╚═╝     ╚═╝',
+      '',
+      '   a quiet place to make things.',
+      '',
+      '   [n] New file      [f] Find files     [p] Projects',
+      '   [r] Recents       [c] Config         [S] Save session',
+      '   ───────────────────────────────────────────────────────────',
+      '',
+    }
+    vim.g.startify_custom_footer = {
+      '',
+      '   ───────────────────────────────────────────────────────────',
+      '   j/k move    enter open    d remote    q quit',
+      '   [s] Sessions     [S] Save workspace     :SSave name',
+      '',
+    }
+
+    local function colors()
+      local palette = {
+        StudioText = { fg = '#c0caf5' },
+        StudioMuted = { fg = '#737eaa' },
+        StudioRule = { fg = '#323a55' },
+        StudioAccent = { fg = '#bb9af7', bold = true },
+        StudioKey = { fg = '#7dcfff', bold = true },
+        StudioTitle = { fg = '#c0caf5', bold = true },
+        StudioSelected = { bg = '#24283b' },
+        StudioEnd = { fg = '#1a1b26' },
+      }
+      for name, value in pairs(palette) do api.nvim_set_hl(0, name, value) end
+    end
+    colors()
+    api.nvim_create_autocmd('ColorScheme', { group = group, callback = colors })
+
+    local function picker(name)
+      local ok, builtin = pcall(require, 'telescope.builtin')
+      if ok then builtin[name]() else vim.notify('Telescope is not available', vim.log.levels.WARN) end
+    end
+
+    local function choose_session()
+      local paths = fn.globpath(vim.g.startify_session_dir, '*', false, true)
+      local names = {}
+      for _, path in ipairs(paths) do
+        if fn.filereadable(path) == 1 and fn.fnamemodify(path, ':t') ~= '__LAST__' then
+          names[#names + 1] = fn.fnamemodify(path, ':t')
+        end
+      end
+      table.sort(names)
+      if #names == 0 then vim.notify('No saved sessions yet. Use :SSave name'); return end
+      vim.ui.select(names, { prompt = 'Sessions / restore workspace' }, function(name)
+        if name then vim.cmd('SLoad ' .. fn.fnameescape(name)) end
+      end)
+    end
+
+    local function choose_project()
+      local paths = {}
+      local scan = vim.uv.fs_scandir(projects)
+      if scan then
+        while true do
+          local name, kind = vim.uv.fs_scandir_next(scan)
+          if not name then break end
+          if kind == 'directory' and name:sub(1, 1) ~= '.' then paths[#paths + 1] = name end
+        end
+      end
+      table.sort(paths)
+      vim.ui.select(paths, { prompt = 'Projects / choose your workspace' }, function(name)
+        if not name then return end
+        local path = projects .. '/' .. name
+        vim.cmd.cd(fn.fnameescape(path))
+        local ok, builtin = pcall(require, 'telescope.builtin')
+        if ok then builtin.find_files { cwd = path } else vim.cmd.edit(fn.fnameescape(path)) end
+      end)
+    end
+
+    local function render(buf, win)
+      if not api.nvim_buf_is_valid(buf) or not api.nvim_win_is_valid(win) then return end
+      local lines = vim.b[buf].studio_lines
+      if not lines then return end
+      local width = api.nvim_win_get_width(win)
+      local content_width = math.min(62, math.max(1, width - 2))
+      local indent = string.rep(' ', math.max(0, math.floor((width - content_width) / 2)))
+      local output = {}
+      for _, line in ipairs(lines) do
+        local text = line
+        while fn.strdisplaywidth(text) > content_width do
+          text = fn.strcharpart(text, 0, fn.strchars(text) - 1)
+        end
+        if text ~= line then text = fn.strcharpart(text, 0, math.max(0, fn.strchars(text) - 1)) .. '…' end
+        output[#output + 1] = text == '' and '' or indent .. text
+      end
+      vim.bo[buf].modifiable = true
+      api.nvim_buf_set_lines(buf, 0, -1, false, output)
+      vim.bo[buf].modifiable = false
+      vim.bo[buf].modified = false
+      api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+      for i, line in ipairs(output) do
+        local hl = 'StudioText'
+        if line:find('█') or line:find('╚') then hl = 'StudioAccent'
+        elseif line:find('─') then hl = 'StudioRule'
+        elseif line:find('PROJECTS') or line:find('RECENTS') or line:find('SESSIONS') then hl = 'StudioTitle'
+        elseif line:find('quiet place') or i > #output - 5 then hl = 'StudioMuted'
+        elseif line:find('N E O V I M') then hl = 'StudioMuted' end
+        api.nvim_buf_set_extmark(buf, ns, i - 1, 0, { end_col = #line, hl_group = hl, priority = 110 })
+        local from = 1
+        while true do
+          local first, last = line:find('%[[^%]]+%]', from)
+          if not first then break end
+          api.nvim_buf_set_extmark(buf, ns, i - 1, first - 1, { end_col = last, hl_group = 'StudioKey', priority = 120 })
+          from = last + 1
+        end
+      end
+    end
+
+    api.nvim_create_autocmd('User', {
+      pattern = 'Startified', group = group,
+      callback = function()
+        local buf, win = api.nvim_get_current_buf(), api.nvim_get_current_win()
+        vim.b[buf].ministatusline_disable = true
+        local window_options = {
+          number = false, relativenumber = false, signcolumn = 'no', foldcolumn = '0',
+          wrap = false, spell = false, list = false, cursorline = true,
+          colorcolumn = '', statusline = ' ',
+          winhighlight = 'CursorLine:StudioSelected,EndOfBuffer:StudioEnd',
+        }
+        for option, value in pairs(window_options) do
+          api.nvim_set_option_value(option, value, { win = win, scope = 'local' })
+        end
+        local lines = api.nvim_buf_get_lines(buf, 0, -1, false)
+        for i, line in ipairs(lines) do
+          local label = line:gsub(vim.pesc(remote), 'Remote / course_ulbi  ·  ssh:ubuntu')
+            :gsub(vim.pesc(projects .. '/'), '')
+            :gsub(vim.pesc(home .. '/'), '~/')
+          local key, path = label:match('^(%s*%[[^%]]+%]%s+)(~/.*)$')
+          if key then
+            label = key .. fn.fnamemodify(path, ':t') .. '  ·  ' .. fn.pathshorten(fn.fnamemodify(path, ':h'))
+          end
+          lines[i] = label
+        end
+        vim.b[buf].studio_lines = lines
+        render(buf, win)
+        local function map(key, action, desc)
+          vim.keymap.set('n', key, action, { buffer = buf, silent = true, nowait = true, desc = desc })
+        end
+        map('n', '<cmd>enew<CR>', 'New file')
+        map('f', function() picker 'find_files' end, 'Find files')
+        map('r', function() picker 'oldfiles' end, 'Recent files')
+        map('p', choose_project, 'Choose project')
+        map('c', function() vim.cmd.edit(fn.fnameescape(fn.stdpath 'config' .. '/init.lua')) end, 'Neovim config')
+        map('s', choose_session, 'Restore session')
+        map('S', '<cmd>SSave<CR>', 'Save session')
+        -- Window-local dashboard chrome must not leak into an editing buffer.
+        api.nvim_create_autocmd('BufWinLeave', {
+          group = group, buffer = buf, once = true,
+          callback = function()
+            if not api.nvim_win_is_valid(win) then return end
+            for option, value in pairs(editor_defaults) do
+              api.nvim_set_option_value(option, value, { win = win, scope = 'local' })
+            end
+          end,
+        })
+      end,
+    })
+    api.nvim_create_autocmd('VimResized', {
+      group = group,
+      callback = function()
+        for _, win in ipairs(api.nvim_list_wins()) do
+          local buf = api.nvim_win_get_buf(win)
+          if vim.bo[buf].filetype == 'startify' then render(buf, win) end
+        end
+      end,
+    })
+    vim.keymap.set('n', '<leader>h', '<cmd>Startify<CR>', { desc = 'Home / Startify' })
+  end,
+}

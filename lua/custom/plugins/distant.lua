@@ -4,8 +4,13 @@ return {
   config = function()
     require('distant'):setup {
       servers = {
-        ['ubuntu'] = {
-          cwd = '/home/shodon2007',
+        ['*'] = {
+          lsp = {
+            ['ulbi_c'] = {
+              cmd = '/home/shodon2007/.local/share/nvim/lazy/nvim-lspconfig/lsp/ts_ls.lua',
+              root_dir = '/home/shodon2007/Desktop/course_ulbi',
+            },
+          },
         },
       },
     }

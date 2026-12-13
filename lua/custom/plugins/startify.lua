@@ -1,17 +1,14 @@
 return {
   'mhinz/vim-startify',
   version = '*',
+  lazy = false,
+  init = function()
+    -- Retain Startify's existing SSave/SLoad session backend, not its old renderer.
+    vim.g.startify_disable_at_vimenter = 1
+    vim.g.startify_session_autoload = 0
+    vim.g.startify_session_dir = vim.fn.stdpath('data') .. '/sessions'
+  end,
   config = function()
-    vim.g.startify_lists = {
-      { type = 'sessions', header = { '   Список сессий' } },
-    }
-    vim.g.startify_session_dir = vim.fn.stdpath 'data' .. '/sessions'
-    vim.g.startify_list_order = {
-      'bookmarks',
-      'sessions',
-    }
-    vim.g.startify_bookmarks = {}
-
-    vim.g.startify_enable_special = 0
+    require('custom.studio').setup()
   end,
 }
